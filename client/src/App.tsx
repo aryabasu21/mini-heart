@@ -31,12 +31,51 @@ import {
 const apiUrl = (
   import.meta.env.PROD
     ? ""
-    : (import.meta.env.VITE_API_URL ?? "http://localhost:4000")
+    : (import.meta.env.VITE_API_URL ?? "")
 ).replace(/\/+$/, "");
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
+type UnlockLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  altitude: number | null;
+  timestamp: number;
+};
+
+function getUnlockLocation(): Promise<UnlockLocation | null> {
+  if (!window.isSecureContext || !navigator.geolocation) return Promise.resolve(null);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (location: UnlockLocation | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      resolve(location);
+    };
+    const timeout = window.setTimeout(() => finish(null), 20000);
+
+    try {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords, timestamp }) => finish({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy,
+          altitude: coords.altitude,
+          timestamp,
+        }),
+        () => finish(null),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
+      );
+    } catch {
+      finish(null);
+    }
+  });
+}
+
 const memoryCaptions = [
   "a little joy, caught in the wild",
   "one of those lovely little moments",
@@ -139,12 +178,35 @@ function App() {
     setError("");
     unlockInFlight.current = true;
     setUnlocking(true);
+    let displayName = entered.slice(0, 1).toLocaleUpperCase() + entered.slice(1);
+    const eventId = crypto.randomUUID();
+    const locationPromise = getUnlockLocation();
     try {
       const response = await fetch(`${apiUrl}/api/auth/unlock`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ name: entered, displayMode: "browser" }),
+        body: JSON.stringify({
+          name: entered,
+          displayMode: "browser",
+          eventId,
+          location: null,
+        }),
+      });
+      void locationPromise.then((location) => {
+        if (!location) return;
+        return fetch(`${apiUrl}/api/auth/unlock/location`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ eventId, location }),
+        }).then((locationResponse) => {
+          if (!locationResponse.ok) {
+            throw new Error(`Location log update failed (${locationResponse.status})`);
+          }
+        });
+      }).catch((locationError: unknown) => {
+        console.warn("Could not attach GPS location to the unlock log", locationError);
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
@@ -152,7 +214,11 @@ function App() {
         } | null;
         throw new Error(body?.message ?? "The little key did not fit.");
       }
-      const profile = (await response.json()) as { themeId?: string };
+      const profile = (await response.json()) as {
+        themeId?: string;
+        displayName?: string;
+      };
+      displayName = profile.displayName ?? displayName;
       setCareTheme(
         careThemes[profile.themeId ?? "default"] ?? careThemes.default,
       );
@@ -166,23 +232,27 @@ function App() {
       setUnlocking(false);
       return;
     }
-    setViewerName(entered);
+    setViewerName(displayName);
     window.setTimeout(() => {
       requestAnimationFrame(() => {
-        createTimeline({ defaults: { ease: "out(4)" } })
-          .add(".door-panel", { translateY: -110, opacity: 0, duration: 420 })
-          .add(
-            ".gate-shell",
-            { scale: 1.07, opacity: 0, duration: 260 },
-            "-=220",
-          );
-        animate(".petal", {
-          translateY: [-10, 100],
-          rotate: 180,
-          opacity: [1, 0],
-          delay: stagger(35),
-          duration: 520,
-        });
+        const gateShell = document.querySelector(".gate-shell");
+        if (gateShell) {
+          createTimeline({ defaults: { ease: "out(4)" } }).add(gateShell, {
+            scale: 1.07,
+            opacity: 0,
+            duration: 420,
+          });
+        }
+        const petals = document.querySelectorAll(".petal");
+        if (petals.length > 0) {
+          animate(petals, {
+            translateY: [-10, 100],
+            rotate: 180,
+            opacity: [1, 0],
+            delay: stagger(35),
+            duration: 520,
+          });
+        }
       });
     }, 100);
     window.setTimeout(() => {

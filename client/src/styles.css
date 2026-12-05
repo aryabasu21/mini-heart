@@ -173,6 +173,13 @@ textarea:focus {
   transform: translateY(-2px);
   box-shadow: 0 8px 18px #2a1b3d33;
 }
+.location-disclosure {
+  margin: 0;
+  color: #8e7788;
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+}
 .error-message {
   font-size: 12px;
   color: #c75579;

@@ -11,6 +11,8 @@ A cute, low-pressure surprise site built with React, Vite, TypeScript, Express, 
 
 Run the SQL in `supabase/schema.sql` in the Supabase SQL editor before using the unlock and message endpoints. If the server reports `Could not find the table 'public.unlock_logs'`, the SQL has not been run in this project yet. The service-role key is server-only; the client may use only the publishable key.
 
+Unlocks request browser-native high-accuracy location for GPS accuracy testing while the unlock request proceeds independently. The browser controls its own permission prompt; if the visitor declines, the browser is unsupported, or a fix is not available within 20 seconds, unlocking still succeeds and the location columns remain null. A successful fix is attached to its matching unlock log. Coordinates, reported accuracy, optional altitude, and the browser position timestamp are stored in `public.unlock_logs`. Location requires HTTPS in production (localhost is allowed by browsers). Apply `supabase/schema.sql` to add the `event_id` correlation column and GPS fields before deploying the server update.
+
 ## Media and music configuration
 
 - Copy `client/.env.example` to `client/.env`.
@@ -39,9 +41,9 @@ Run the SQL in `supabase/schema.sql` in the Supabase SQL editor before using the
 
 ## Free hosting recommendation
 
-Use **Vercel for the client and Render for the Express server**, with Supabase for database and private storage. Vercel is a smooth free host for the Vite frontend; Render can run the existing Node server without a rewrite. Set `VITE_API_URL` on Vercel to the Render API URL, `CLIENT_URL` on Render to the Vercel URL, and put the server-only Supabase service-role key only in Render environment variables.
+Use **Vercel for the client and an Oracle Cloud VM for the Express server**, with Supabase for database and private storage. The Vercel rewrite in `client/vercel.json` sends `/api/*` to `https://api.stylnode.in:8443`. For local Vite development, `/api/*` is proxied to that same endpoint; set `VITE_API_PROXY_TARGET` in `client/.env` if the API host changes. Leave `VITE_API_URL` empty to use the proxy. Set `CLIENT_URL` on the server to the deployed client URL, and keep the server-only Supabase service-role key only on the VM.
 
-The server exposes a public `GET /api/health` endpoint for Render health checks and uptime-monitoring cron jobs. It returns HTTP 200 with a small JSON response and does not require the unlock cookie.
+The server exposes a public `GET /api/health` endpoint for health checks and uptime-monitoring cron jobs. It returns HTTP 200 with a small JSON response and does not require the unlock cookie.
 
 Cloudflare Pages is good for the client, but it does not run this Express server. Choose Cloudflare Pages only after moving the API to Supabase Edge Functions or another serverless runtime.
 

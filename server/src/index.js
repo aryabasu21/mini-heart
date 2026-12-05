@@ -30,7 +30,26 @@ const unlockLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 })
+const pendingUnlockLogs = new Map()
+const unlockLocationSchema = z.object({
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  accuracy: z.number().finite().positive(),
+  altitude: z.number().finite().nullable(),
+  timestamp: z.number().int().min(0).max(8640000000000000),
+})
+const locationColumns = location => ({
+  latitude: location.latitude,
+  longitude: location.longitude,
+  accuracy_m: location.accuracy,
+  altitude_m: location.altitude,
+  location_timestamp: new Date(location.timestamp).toISOString(),
+})
 const normalize = value => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
+const formatDisplayName = value => {
+  const name = String(value).trim().toLocaleLowerCase()
+  return name ? name.charAt(0).toLocaleUpperCase() + name.slice(1) : name
+}
 const allowedNames = () => (process.env.ALLOWED_NAMES ?? "").split(",").map(normalize).filter(Boolean)
 const profileRules = () => {
   try {
@@ -46,15 +65,18 @@ const resolveProfile = normalizedName => {
     Array.isArray(profile.names) && profile.names.some(name => normalize(String(name)) === normalizedName),
   )
   if (configured) {
+    const displayName = configured.names.find(name => normalize(String(name)) === normalizedName)
     return {
       id: String(configured.id),
+      displayName: formatDisplayName(displayName),
       themeId: String(configured.themeId ?? "default"),
       mediaPrefix: configured.owner ? null : String(configured.mediaPrefix ?? configured.id),
       owner: Boolean(configured.owner),
     }
   }
   if (allowedNames().includes(normalizedName)) {
-    return { id: "default", themeId: "default", mediaPrefix: null, owner: true }
+    const displayName = (process.env.ALLOWED_NAMES ?? "").split(",").map(name => name.trim()).find(name => normalize(name) === normalizedName)
+    return { id: "default", displayName: formatDisplayName(displayName ?? normalizedName), themeId: "default", mediaPrefix: null, owner: true }
   }
   return null
 }
@@ -71,36 +93,83 @@ const auth = (req, res, next) => {
 }
 
 app.post("/api/auth/unlock", unlockLimiter, async (req, res) => {
-  const parsed = z.object({ name: z.string().min(1).max(80), displayMode: z.string().max(30).optional() }).safeParse(req.body)
+  const parsed = z.object({
+    name: z.string().min(1).max(80),
+    displayMode: z.string().max(30).optional(),
+    eventId: z.string().uuid().optional(),
+    location: unlockLocationSchema.nullable().optional(),
+  }).safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ message: "Please enter a name." })
-  const { name, displayMode = "browser" } = parsed.data
+  const { name, displayMode = "browser", eventId, location } = parsed.data
   const ua = new UAParser(req.headers["user-agent"])
   const device = [ua.getDevice().vendor, ua.getBrowser().name, ua.getOS().name].filter(Boolean).join(" / ") || "Unknown device"
   const normalizedName = normalize(name)
   const profile = resolveProfile(normalizedName)
   const matchedName = profile ? normalizedName : null
   const matched = Boolean(profile)
-  void writeSupabase("unlock_logs", {
+  const logWrite = writeSupabase("unlock_logs", {
+    event_id: eventId ?? null,
     name_entered: name,
     matched,
     ip: req.ip,
     user_agent: req.headers["user-agent"] ?? null,
     device,
     display_mode: displayMode,
+    latitude: location?.latitude ?? null,
+    longitude: location?.longitude ?? null,
+    accuracy_m: location?.accuracy ?? null,
+    altitude_m: location?.altitude ?? null,
+    location_timestamp: location ? new Date(location.timestamp).toISOString() : null,
   }, "Unlock log failed")
+  if (eventId) {
+    pendingUnlockLogs.set(eventId, logWrite)
+    const cleanupTimer = setTimeout(() => {
+      if (pendingUnlockLogs.get(eventId) === logWrite) pendingUnlockLogs.delete(eventId)
+    }, 60_000)
+    cleanupTimer.unref?.()
+  }
   if (!matched) return res.status(401).json({ message: "Hmm, that key didn't quite fit. Try once more ✨" })
   const token = jwt.sign({ name: matchedName, profile }, process.env.JWT_SECRET ?? "development-secret", { expiresIn: "7d" })
   res.cookie("surprise_token", token, tokenOptions).json({
     ok: true,
     profileId: profile.id,
+    displayName: profile.displayName,
     themeId: profile.themeId,
     owner: profile.owner,
   })
   queueEmail("unlock", () => sendUnlockEmail({ name, matchedName, device, displayMode }))
 })
 
+app.post("/api/auth/unlock/location", async (req, res) => {
+  const parsed = z.object({
+    eventId: z.string().uuid(),
+    location: unlockLocationSchema,
+  }).safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ message: "Invalid location update." })
+  if (!supabase) return res.status(503).json({ message: "Unlock logging is unavailable." })
+
+  const pendingWrite = pendingUnlockLogs.get(parsed.data.eventId)
+  if (pendingWrite && !await pendingWrite) {
+    return res.status(503).json({ message: "The unlock log could not be saved." })
+  }
+
+  const { data, error } = await supabase
+    .from("unlock_logs")
+    .update(locationColumns(parsed.data.location))
+    .eq("event_id", parsed.data.eventId)
+    .select("id")
+    .maybeSingle()
+  if (error) {
+    console.error("Unlock location update failed", error.message)
+    return res.status(500).json({ message: "The location could not be attached to the unlock log." })
+  }
+  if (!data) return res.status(404).json({ message: "The unlock log was not found." })
+  return res.status(204).end()
+})
+
 app.get("/api/auth/me", auth, (req, res) => res.json({
   name: req.viewer.name,
+  displayName: req.viewer.profile?.displayName ?? req.viewer.name,
   profileId: req.viewer.profile?.id ?? "default",
   themeId: req.viewer.profile?.themeId ?? "default",
   owner: Boolean(req.viewer.profile?.owner),
