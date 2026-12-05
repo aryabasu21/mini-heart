@@ -4107,6 +4107,11 @@ canvas {
   .hero-cloud.cloud-b {
     display: none;
   }
+
+  .hero-cloud.cloud-a {
+    display: none;
+  }
+
   .hero .scroll-cue {
     margin-top: 20px;
     font-size: 14px;

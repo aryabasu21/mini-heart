@@ -35,7 +35,7 @@ Unlocks request browser-native high-accuracy location for GPS accuracy testing w
 6. Add your own captions.
 7. Expand the wish messages.
 8. Configure `PROFILE_RULES` server-side. Example: `[{\"names\":[\"Prerona\"],\"id\":\"prerona\",\"themeId\":\"missing_you\",\"mediaPrefix\":\"prerona\"},{\"names\":[\"Bageesha\"],\"id\":\"bageesha\",\"themeId\":\"birthday\",\"mediaPrefix\":\"bageesha\"},{\"names\":[\"Your Name\"],\"id\":\"owner\",\"themeId\":\"default\",\"owner\":true}]`. Upload each recipient's media beneath its matching prefix (`prerona/...`, `bageesha/...`). Owner profiles receive all media.
-9. Add Resend credentials and verify the sender domain.
+9. Add Resend credentials and verify the sender domain. Unlock emails are skipped in development by default; set `SEND_UNLOCK_EMAILS_IN_DEV=true` on the server to send them during local testing.
 10. Set a production `CLIENT_URL`, `JWT_SECRET`, Supabase project credentials, `SUPABASE_STORAGE_BUCKET`, and `MY_NAME` (the name used in email greetings/sign-offs).
 11. In Resend, verify the domain used by `MAIL_FROM`. A personal address such as Outlook/Gmail may be rejected; use a verified domain address, for example `Just For You <hello@your-verified-domain.com>`. The server logs the Resend message ID for both unlock and postbox emails.
 

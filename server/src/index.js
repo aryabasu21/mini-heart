@@ -264,6 +264,10 @@ app.post("/api/messages", auth, async (req, res) => {
 app.get("/api/health", (_req, res) => res.json({ ok: true }))
 
 async function sendUnlockEmail({ name, matchedName, device, displayMode }) {
+  if (!isProduction && process.env.SEND_UNLOCK_EMAILS_IN_DEV?.trim().toLowerCase() !== "true") {
+    console.info("Unlock email skipped in development; set SEND_UNLOCK_EMAILS_IN_DEV=true to enable.")
+    return false
+  }
   if (!emailConfigured("unlock")) return false
   try {
     const resend = new Resend(process.env.RESEND_API_KEY)
