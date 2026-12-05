@@ -41,7 +41,7 @@ Unlocks request browser-native high-accuracy location for GPS accuracy testing w
 
 ## Free hosting recommendation
 
-Use **Vercel for the client and an Oracle Cloud VM for the Express server**, with Supabase for database and private storage. The Vercel rewrite in `client/vercel.json` sends `/api/*` to `https://api.stylnode.in:8443`. For local Vite development, `/api/*` is proxied to that same endpoint; set `VITE_API_PROXY_TARGET` in `client/.env` if the API host changes. Leave `VITE_API_URL` empty to use the proxy. Set `CLIENT_URL` on the server to the deployed client URL, and keep the server-only Supabase service-role key only on the VM.
+Use **Vercel for the client and an Oracle Cloud VM for the Express server**, with Supabase for database and private storage. The Vercel rewrite in `client/vercel.json` sends `/api/*` to `https://api.stylnode.in:8443`. For local Vite development, `/api/*` is proxied to the local Express server at `http://localhost:4000` by default; set `VITE_API_PROXY_TARGET=https://api.stylnode.in:8443` in `client/.env` when you want to test against Oracle instead. Leave `VITE_API_URL` empty to use the proxy. Set `CLIENT_URL` on the server to the deployed client URL, and keep the server-only Supabase service-role key only on the VM.
 
 The server exposes a public `GET /api/health` endpoint for health checks and uptime-monitoring cron jobs. It returns HTTP 200 with a small JSON response and does not require the unlock cookie.
 

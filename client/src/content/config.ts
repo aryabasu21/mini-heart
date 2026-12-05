@@ -119,7 +119,7 @@ export const careThemes: Record<string, CareTheme> = {
   },
 }
 
-const apiUrl = (import.meta.env.PROD ? "" : import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "")
+const apiUrl = (import.meta.env.PROD ? "" : import.meta.env.VITE_API_URL ?? "http://localhost:4000").replace(/\/+$/, "")
 export const getGalleryImageUrl = (path: string, fallbackIndex: number) =>
   path.startsWith("http") ? path : `${apiUrl}/api/media/${path.split("/").map(encodeURIComponent).join("/")}`
 export const getProtectedMediaUrl = (path: string) =>

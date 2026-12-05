@@ -368,6 +368,7 @@ function InstallPrompt({
   onClose: () => void;
 }) {
   const isApple = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isAndroid = /android/i.test(navigator.userAgent);
   return (
     <aside
       className="install-prompt"
@@ -389,6 +390,8 @@ function InstallPrompt({
             ? "Add it to your home screen for a softer, quicker visit."
             : isApple
               ? "Tap Share, then Add to Home Screen to keep it close."
+              : isAndroid
+                ? "Tap ⋮, then choose Install app or Add to Home screen."
               : "Use your browser menu and choose Install app or Add to Home screen."}
         </p>
         {canInstall && (
